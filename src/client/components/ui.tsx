@@ -1037,12 +1037,17 @@ export function CardPicture({
     );
   }
   return (
+    // `object-top` is the position for every shape of picture at once. A cover
+    // fit overruns the square on one axis only: a tall portrait on the vertical,
+    // where the top is what should show (that is where the face is), and a wide
+    // picture on the horizontal, where the position's 50% keeps it centred. A
+    // square picture overruns on neither, so it is shown whole as before.
     <img
       src={src}
       alt=""
       draggable={draggable}
       loading="lazy"
-      className="h-full w-full object-cover"
+      className="h-full w-full object-cover object-top"
     />
   );
 }
@@ -1070,7 +1075,8 @@ export function CharacterThumb({
   fill?: boolean;
 }) {
   const picture = cardUrl ? (
-    <img src={cardUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+    // Anchored as the card's picture is, and for the same reason (`CardPicture`).
+    <img src={cardUrl} alt="" className="h-full w-full object-cover object-top" loading="lazy" />
   ) : (
     <span className="flex h-full w-full items-center justify-center opacity-40" aria-hidden="true">
       <Icon icon={kind === "pc" ? faShieldHalved : faDragon} className="h-5 w-5" />
