@@ -1056,9 +1056,8 @@ export function CardPicture({
    */
   draggable?: boolean;
   /**
-   * How the game master framed the picture. Without one the picture takes the
-   * default anchoring below, which is also what an unframed picture's framing
-   * comes to.
+   * How the game master framed the picture. Without one the picture is simply
+   * centred, which is the cover fit's own default.
    */
   framing?: CardFraming;
 }) {
@@ -1070,18 +1069,12 @@ export function CardPicture({
     );
   }
   return (
-    // `object-top` is the position for every shape of picture at once. A cover
-    // fit overruns the square on one axis only: a tall portrait on the vertical,
-    // where the top is what should show (that is where the face is), and a wide
-    // picture on the horizontal, where the position's 50% keeps it centred. A
-    // square picture overruns on neither, so it is shown whole as before. A
-    // framing, when there is one, overrides it inline.
     <img
       src={src}
       alt=""
       draggable={draggable}
       loading="lazy"
-      className="h-full w-full object-cover object-top"
+      className="h-full w-full object-cover"
       style={framing ? framingStyle(framing) : undefined}
     />
   );
@@ -1113,11 +1106,10 @@ export function CharacterThumb({
   fill?: boolean;
 }) {
   const picture = cardUrl ? (
-    // Anchored as the card's picture is, and for the same reason (`CardPicture`).
     <img
       src={cardUrl}
       alt=""
-      className="h-full w-full object-cover object-top"
+      className="h-full w-full object-cover"
       style={framing ? framingStyle(framing) : undefined}
       loading="lazy"
     />
