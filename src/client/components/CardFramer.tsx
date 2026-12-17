@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { CARD_ZOOM, type CardFraming, DEFAULT_CARD_FRAMING } from "../../lib/cards.ts";
 import type { CharacterKind } from "../types.ts";
+import { autoFraming } from "../faces.ts";
 import { Button, CardFrame, framingStyle, TEXT_MUTED } from "./ui.tsx";
 
 /** How far one arrow key moves the focus, in percent; Shift moves five times as far. */
@@ -60,12 +61,18 @@ export function CardFramer({
   kind,
   framing,
   onChange,
+  detection = "idle",
+  onAutoFrame,
 }: {
   src: string;
   /** Which cut of the frame to preview in. */
   kind: CharacterKind | "campaign";
   framing: CardFraming;
   onChange: (framing: CardFraming) => void;
+  /** Where looking for a face has got to — see `useCardFraming`. */
+  detection?: Detection;
+  /** Looks for the face and frames on it. Without it there is no button. */
+  onAutoFrame?: () => void;
 }) {
   const well = useRef<HTMLDivElement>(null);
   const image = useRef<HTMLImageElement>(null);
@@ -202,14 +209,40 @@ export function CardFramer({
           <p className={`text-xs ${TEXT_MUTED}`}>
             Drag the picture to move it. Scroll or use the slider to zoom.
           </p>
-          <Button
-            type="button"
-            size="sm"
-            disabled={isDefault}
-            onClick={() => onChange(DEFAULT_CARD_FRAMING)}
-          >
-            Reset
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {onAutoFrame ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={detection === "detecting"}
+                onClick={onAutoFrame}
+              >
+                {detection === "detecting" ? (
+                  <span className="loading loading-spinner loading-xs" aria-hidden />
+                ) : null}
+                Auto-frame
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              disabled={isDefault}
+              onClick={() => onChange(DEFAULT_CARD_FRAMING)}
+            >
+              Reset
+            </Button>
+          </div>
+          {/* Said out loud as well as shown: a framing that changes on its own
+              is otherwise news only to someone looking at the preview. */}
+          <p className={`min-h-4 text-xs ${TEXT_MUTED}`} role="status">
+            {detection === "detecting"
+              ? "Finding a face…"
+              : detection === "found"
+              ? "Framed on the face."
+              : detection === "notFound"
+              ? "No face found. Frame it by hand."
+              : null}
+          </p>
         </div>
       </div>
     </fieldset>
@@ -229,6 +262,9 @@ export function CardFramer({
  * The framing is the card's own while the preview is its own picture, and the
  * default for any other: a framing belongs to the picture it was made for.
  */
+/** Where looking for a face has got to, for the editor to say so. */
+export type Detection = "idle" | "detecting" | "found" | "notFound";
+
 export function useCardFraming({
   currentUrl,
   currentFraming,
@@ -249,18 +285,53 @@ export function useCardFraming({
 
   const own = currentFraming ?? DEFAULT_CARD_FRAMING;
   const [framing, setFraming] = useState<CardFraming>(own);
+  const [detection, setDetection] = useState<Detection>("idle");
   // React's way of resetting state when an input changes: compared during
   // render, against the value it was last reset for.
   const [framedUrl, setFramedUrl] = useState(previewUrl);
   if (framedUrl !== previewUrl) {
     setFramedUrl(previewUrl);
     setFraming(previewUrl !== null && previewUrl === currentUrl ? own : DEFAULT_CARD_FRAMING);
+    setDetection("idle");
   }
+
+  // Which detection is the live one. Bumped by every new detection and by every
+  // change the game master makes by hand, so a face found after either — a
+  // slow first load of the detector, say — does not overwrite what they have
+  // done since, nor frame a picture that is no longer the one on screen.
+  const run = useRef(0);
+
+  const detect = async (url: string) => {
+    const mine = ++run.current;
+    setDetection("detecting");
+    const found = await autoFraming(url);
+    if (run.current !== mine) return;
+    if (found) setFraming(found);
+    setDetection(found ? "found" : "notFound");
+  };
+
+  // A picture new to this card is framed on its face as soon as it is shown:
+  // one chosen in the dialog, or the portrait from a newly chosen character
+  // file. The card's own picture keeps the framing it was saved with.
+  useEffect(() => {
+    if (previewUrl && previewUrl !== currentUrl) void detect(previewUrl);
+    // `detect` is the same work every render; only the picture matters here.
+  }, [previewUrl, currentUrl]);
 
   return {
     previewUrl,
     framing,
-    setFraming,
+    /** A framing set by hand, which supersedes any detection still running. */
+    setFraming: (next: CardFraming) => {
+      run.current += 1;
+      setDetection("idle");
+      setFraming(next);
+    },
+    detection,
+    /** Looks for the face in the picture on show, for the "Auto-frame" button. */
+    autoFrame: () => {
+      if (previewUrl) void detect(previewUrl);
+    },
     /** A picture has been chosen in the dialog. */
     take: (file: File) => setChosenUrl(URL.createObjectURL(file)),
     /** The "remove the current card image" box has been ticked or cleared. */

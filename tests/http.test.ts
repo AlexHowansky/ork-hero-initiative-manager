@@ -17,6 +17,7 @@ import { CARD_IMAGE_PX, DEFAULT_CARD_FRAMING } from "../src/lib/cards.ts";
 import { config, limits } from "../src/lib/config.ts";
 import { hdcBytes, hdcFile, hdeFile, hdeSource, rulesAvailable, unique } from "./helpers.ts";
 import { BUILT_IN_TEMPLATE_ID } from "../src/lib/templates.ts";
+import { VISION_PATHS } from "../src/lib/vision.ts";
 import {
   LOG_CLEARED,
   SESSION_STARTED,
@@ -4006,5 +4007,49 @@ describe("card framing", () => {
       expect((await (await patch(cookie, path, replace)).json()).campaign.cardFraming)
         .toEqual(DEFAULT_CARD_FRAMING);
     });
+  });
+});
+
+describe("the face detector's files", () => {
+  test("are served from the app, with the right types", async () => {
+    const expected: Record<string, string> = {
+      [VISION_PATHS.bundle]: "text/javascript",
+      [VISION_PATHS.loader]: "text/javascript",
+      [VISION_PATHS.binary]: "application/wasm",
+      [VISION_PATHS.model]: "application/octet-stream",
+    };
+    for (const [path, type] of Object.entries(expected)) {
+      const response = await fetch(base + path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toStartWith(type);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
+  });
+
+  test("come with the deployment's confidence threshold", async () => {
+    const response = await fetch(base + VISION_PATHS.settings);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ minConfidence: config.faceDetectionConfidence });
+  });
+
+  test("are revalidated by ETag", async () => {
+    const first = await fetch(base + VISION_PATHS.model);
+    const etag = first.headers.get("etag")!;
+    expect(etag).toBeTruthy();
+    const again = await fetch(base + VISION_PATHS.model, { headers: { "If-None-Match": etag } });
+    expect(again.status).toBe(304);
+  });
+
+  test("nothing else under /vision is served", async () => {
+    for (const path of [
+      "/vision/wasm/vision_wasm_module_internal.wasm",
+      "/vision/wasm/../../package.json",
+      "/vision/package.json",
+    ]) {
+      const response = await fetch(base + path);
+      expect(response.headers.get("content-type") ?? "").not.toStartWith("application/wasm");
+      expect(await response.text()).not.toContain('"@mediapipe/tasks-vision"');
+    }
   });
 });

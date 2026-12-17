@@ -25,6 +25,7 @@ import {
 import type { HeroStatField } from "../../lib/hero.ts";
 import { compareNames } from "../../lib/names.ts";
 import { splitCharacterFile, type SplitCharacter } from "../hdc.ts";
+import { setDetectedFraming } from "../faces.ts";
 import { fitFileToCard } from "../images.ts";
 import { ConnectionWarning } from "../components/ConnectionWarning.tsx";
 import { useSessionSocket } from "../useSessionSocket.ts";
@@ -218,6 +219,8 @@ function CampaignForm({
               kind="campaign"
               framing={cardFraming.framing}
               onChange={cardFraming.setFraming}
+              detection={cardFraming.detection}
+              onAutoFrame={cardFraming.autoFrame}
             />
           ) : (
             <p className={`text-sm ${TEXT_MUTED}`}>Choose a card image to frame it here.</p>
@@ -554,6 +557,8 @@ function CharacterForm({
               kind={kind}
               framing={cardFraming.framing}
               onChange={cardFraming.setFraming}
+              detection={cardFraming.detection}
+              onAutoFrame={cardFraming.autoFrame}
             />
           ) : (
             <p className={`text-sm ${TEXT_MUTED}`}>
@@ -1054,7 +1059,13 @@ export function GmLibrary({ email, onSignOut }: { email: string; onSignOut: () =
 
         const form = new FormData();
         form.set("sheet", parts.hdc);
-        if (parts.portrait) form.set("sheetPortrait", parts.portrait);
+        if (parts.portrait) {
+          form.set("sheetPortrait", parts.portrait);
+          // Framed on its face, as a picture chosen in the dialog would be. The
+          // portrait becomes the card on both paths below, so the framing is for
+          // the picture it arrives with.
+          await setDetectedFraming(form, parts.portrait);
+        }
 
         if (existing) {
           // Neither the name nor the campaign, which are what found this
@@ -1205,7 +1216,11 @@ export function GmLibrary({ email, onSignOut }: { email: string; onSignOut: () =
    */
   const setCardImage = async (file: File, target: Campaign | Character) => {
     const form = new FormData();
-    form.set("card", await fitFileToCard(file));
+    const fitted = await fitFileToCard(file);
+    form.set("card", fitted);
+    // Framed on its face, if one is found — the same as a picture chosen in an
+    // edit dialog. Without one the server gives it the default framing.
+    await setDetectedFraming(form, fitted);
     const character = "campaignId" in target;
     try {
       if (character) {

@@ -5,12 +5,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## pending
+## 1.2.0 - 2026-12-17
 
-### 1.2.0 - 2026-12-17
+### Added
 
-- Added card portrait zoom/pan editor for campaigns and characters.
-- Improved card flip animation.
+- Facial recognition is now performed on new images. If a suitable face is
+  found, the portrait will be automatically adjusted to zoom and center on it.
+
+- The portrait images on the campaign and character cards can now be panned and
+  zoomed.
+
+### Changed
+
+- Improved the card flip animation.
+
 - Updated embedded Ork HERO Templates to v1.2.0 to include Alternate IDs.
 
 ## 1.1.0 - 2026-10-11

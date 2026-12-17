@@ -47,6 +47,22 @@ function scale(value: string | undefined, fallback: number, max: number): number
 }
 
 /**
+ * A number between 0 and 1, exclusive of 0, or the fallback.
+ *
+ * Unlike the layout settings above, a value out of range is not clamped: a
+ * confidence of 5 or -1 is not a stronger or weaker version of a sensible one
+ * but a mistake — most likely a percentage where a fraction was meant — so it
+ * is reported and the default stands.
+ */
+function fraction(name: string, value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const parsed = Number(value);
+  if (Number.isFinite(parsed) && parsed > 0 && parsed <= 1) return parsed;
+  configWarnings.push(`${name} must be a number above 0 and at most 1; using ${fallback}: ${value}`);
+  return fallback;
+}
+
+/**
  * Settings that were set but not usable, so startup can say so.
  *
  * This module cannot log: `log.ts` reads `config` for its level, and importing it
@@ -208,6 +224,21 @@ export const config = {
    */
   cardFontUrl: fontUrl(process.env.CARD_FONT_URL),
   cardFontFamily: fontFamily(process.env.CARD_FONT_FAMILY),
+  /**
+   * How sure the face detector must be before a card picture is framed on what
+   * it found, from 0 to 1.
+   *
+   * The detector is trained on photographs and scores drawn faces lower: on
+   * comic art a real face can come in anywhere from about 0.3 to 0.96. Lower
+   * finds more of those, and more things that are not faces; a wrong guess
+   * still shows the whole well, only zoomed toward the wrong spot, and the
+   * editor puts it right. Reaches the browser through routes/vision.ts.
+   */
+  faceDetectionConfidence: fraction(
+    "FACE_DETECTION_CONFIDENCE",
+    process.env.FACE_DETECTION_CONFIDENCE,
+    0.5,
+  ),
   isProduction: process.env.NODE_ENV === "production",
 } as const;
 

@@ -14,6 +14,7 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { templateRoutes } from "./routes/templates.ts";
 import { appearanceRoutes } from "./routes/appearance.ts";
 import { frameRoutes } from "./routes/frames.ts";
+import { visionRoutes } from "./routes/vision.ts";
 import { websocket, wsRoute } from "./ws.ts";
 import { clientRoutes } from "./client.ts";
 import { log } from "../lib/log.ts";
@@ -32,6 +33,7 @@ export const routes = {
   ...templateRoutes,
   ...appearanceRoutes,
   ...frameRoutes,
+  ...visionRoutes,
   "/ws": wsRoute,
 };
 

@@ -16,10 +16,18 @@
       accepts a font URL on that host and no other — a URL this policy would block
       is refused where it can be explained rather than failing silently in the
       browser. A deployment wanting another provider must widen both.
+
+      Two allowances are for the face detector that frames card pictures
+      (`client/faces.ts`). `'wasm-unsafe-eval'` lets the page compile
+      WebAssembly, which the detector is, and nothing more: unlike
+      `'unsafe-eval'` it does not reopen `eval` or `new Function` to script.
+      `blob:` in `connect-src` lets it read a picture chosen in a dialog, which
+      the page holds as an object URL until it is saved — URLs only this page
+      can mint, for data it already has.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' ws: wss:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' blob: ws: wss:; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'"
     />
     <title>HERO Initiative Manager</title>
     <link rel="stylesheet" href="./styles.css" />
