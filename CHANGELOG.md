@@ -9,10 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 1.2.0 - 2026-12-17
 
-- Added card portrait zoom/pan editor.
-- Improved the card flip animation.
-- If portrait images are taller than wide, anchor them to the top, where we
-  are (hopefully) more likely to get a face.
+- Added card portrait zoom/pan editor for campaigns and characters.
+- Improved card flip animation.
+- Updated embedded Ork HERO Templates to v1.2.0 to include Alternate IDs.
 
 ## 1.1.0 - 2026-10-11
 
