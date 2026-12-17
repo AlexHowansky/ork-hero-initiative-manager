@@ -328,7 +328,11 @@ export function PlayerSession({
                   {/* Everything in this list is a PC — see `available` above —
                       so every card here is printed on foil. */}
                   <CardWell foil>
-                    <CardPicture src={character.cardUrl} icon={faShieldHalved} />
+                    <CardPicture
+                      src={character.cardUrl}
+                      icon={faShieldHalved}
+                      framing={character.cardFraming}
+                    />
                   </CardWell>
                   {/* The same frame the library draws, so a player picks from the
                       cards the game master was looking at. */}
@@ -464,6 +468,7 @@ export function PlayerSession({
                     fill
                     kind={myCharacter.kind}
                     cardUrl={myCharacter.cardUrl}
+                    framing={myCharacter.cardFraming}
                   />
                   <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
                     <p className="truncate font-medium">{myCharacter.name}</p>

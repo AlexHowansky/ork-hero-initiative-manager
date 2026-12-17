@@ -42,6 +42,11 @@ export function presentCampaign(campaign: CampaignRow) {
     cardUrl: campaign.card_upload_id
       ? `/uploads/images/${campaign.card_upload_id}`
       : null,
+    cardFraming: {
+      x: campaign.card_focus_x,
+      y: campaign.card_focus_y,
+      zoom: campaign.card_zoom,
+    },
     createdAt: campaign.created_at,
   };
 }
@@ -74,6 +79,12 @@ export function presentCharacter(character: CharacterRow) {
     cardUrl: character.card_upload_id
       ? `/uploads/images/${character.card_upload_id}`
       : null,
+    // How the picture sits in the card, for every screen that draws it.
+    cardFraming: {
+      x: character.card_focus_x,
+      y: character.card_focus_y,
+      zoom: character.card_zoom,
+    },
     // The HERO characteristics. `endurance`, `stun` and `body` are the full
     // totals; what a copy of this character has left in a session is a separate
     // number, carried on the stage slot rather than here.

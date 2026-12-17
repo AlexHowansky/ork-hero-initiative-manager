@@ -4,7 +4,8 @@
 
 import type { BunRequest } from "bun";
 import { handler, json, noContent, type RequestContext } from "../http.ts";
-import { parse, schemas } from "../../lib/validate.ts";
+import { cardFramingFromForm, parse, schemas } from "../../lib/validate.ts";
+import { type CardFraming, DEFAULT_CARD_FRAMING } from "../../lib/cards.ts";
 import { errors } from "../../lib/errors.ts";
 import { requireGm, requireOwnedCampaign } from "../middleware/auth.ts";
 import { campaigns } from "../../db/queries.ts";
@@ -32,11 +33,15 @@ export const campaignRoutes = {
       const image = fileField(form, "card");
       const card = image ? await storeImage(image) : null;
 
-      const campaign = campaigns.create({
+      const created = campaigns.create({
         gmId: gm.id,
         name,
         cardUploadId: card?.id ?? null,
       });
+      // A framing chosen in the dialog for the picture it was created with,
+      // written over the column defaults the row starts at.
+      const framing = card ? cardFramingFromForm(form) : undefined;
+      const campaign = framing ? campaigns.update(created.id, { cardFraming: framing })! : created;
       logger.info("campaign created", { gmId: gm.id, campaignId: campaign.id });
 
       return json({ campaign: present(campaign) }, { status: 201 });
@@ -48,7 +53,8 @@ export const campaignRoutes = {
       const { campaign } = requireOwnedCampaign(request, request.params.id);
       const form = await request.formData();
 
-      const changes: { name?: string; cardUploadId?: string | null } = {};
+      const changes: { name?: string; cardUploadId?: string | null; cardFraming?: CardFraming } =
+        {};
 
       const rawName = form.get("name");
       if (typeof rawName === "string") {
@@ -64,6 +70,16 @@ export const campaignRoutes = {
         changes.cardUploadId = (await storeImage(image)).id;
       } else if (form.get("removeCard") === "true") {
         changes.cardUploadId = null;
+      }
+
+      // The framing the dialog sent, for whatever picture it was showing. A new
+      // or removed picture without one goes back to the default, as a
+      // character's does: one picture's framing means nothing for the next.
+      const framing = cardFramingFromForm(form);
+      if (framing) {
+        changes.cardFraming = framing;
+      } else if (changes.cardUploadId !== undefined) {
+        changes.cardFraming = DEFAULT_CARD_FRAMING;
       }
 
       const updated = campaigns.update(campaign.id, changes);

@@ -7,8 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## pending
 
-### Changed
+### 1.2.0 - 2026-12-17
 
+- Added card portrait zoom/pan editor.
 - Improved the card flip animation.
 - If portrait images are taller than wide, anchor them to the top, where we
   are (hopefully) more likely to get a face.

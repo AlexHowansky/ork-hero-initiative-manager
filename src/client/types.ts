@@ -1,11 +1,17 @@
 /** Shapes returned by the API, mirroring src/server/presenters.ts. */
 
+import type { CardFraming } from "../lib/cards.ts";
+
+export type { CardFraming };
+
 export type CharacterKind = "pc" | "npc";
 
 export interface Campaign {
   id: string;
   name: string;
   cardUrl: string | null;
+  /** How the picture sits in the card — see `CardFraming`. */
+  cardFraming: CardFraming;
   createdAt: string;
 }
 
@@ -17,6 +23,8 @@ export interface Character {
   /** Null for a character filed without a character file: there is no sheet to open. */
   sheetUrl: string | null;
   cardUrl: string | null;
+  /** How the picture sits in the card — see `CardFraming`. */
+  cardFraming: CardFraming;
   /**
    * The HERO System characteristics. `endurance`, `stun` and `body` are the
    * character's full totals; what one copy of them has left in a session is on

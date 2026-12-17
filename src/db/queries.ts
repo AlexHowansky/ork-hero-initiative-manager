@@ -8,6 +8,7 @@
 
 import { db, fromNow, now } from "./index.ts";
 import { limits } from "../lib/config.ts";
+import type { CardFraming } from "../lib/cards.ts";
 import { sortTags } from "../lib/hero.ts";
 import { newId } from "../lib/ids.ts";
 import { compareNames } from "../lib/names.ts";
@@ -375,7 +376,7 @@ export const campaigns = {
 
   update(
     id: string,
-    changes: { name?: string; cardUploadId?: string | null },
+    changes: { name?: string; cardUploadId?: string | null; cardFraming?: CardFraming },
   ): CampaignRow | null {
     if (changes.name !== undefined) {
       db.query("UPDATE campaigns SET name = $name, updated_at = $ts WHERE id = $id")
@@ -385,6 +386,14 @@ export const campaigns = {
       db.query(
         "UPDATE campaigns SET card_upload_id = $upload, updated_at = $ts WHERE id = $id",
       ).run({ id, upload: changes.cardUploadId, ts: now() });
+    }
+    // All three in one statement, as on `characters.update`.
+    if (changes.cardFraming !== undefined) {
+      db.query(`
+        UPDATE campaigns
+        SET card_focus_x = $x, card_focus_y = $y, card_zoom = $zoom, updated_at = $ts
+        WHERE id = $id
+      `).run({ id, ts: now(), ...changes.cardFraming });
     }
     return campaigns.byId(id);
   },
@@ -503,6 +512,8 @@ export const characters = {
       name?: string;
       sheetUploadId?: string;
       cardUploadId?: string | null;
+      /** How the picture sits in the card. See migration 018. */
+      cardFraming?: CardFraming;
     } & Partial<HeroStats>,
   ): CharacterRow | null {
     // One fixed statement per column, rather than assembling a SET clause. It is
@@ -528,6 +539,15 @@ export const characters = {
     if (changes.cardUploadId !== undefined) {
       db.query("UPDATE characters SET card_upload_id = $value, updated_at = $ts WHERE id = $id")
         .run({ id, ts, value: changes.cardUploadId });
+    }
+    // The three together, in one statement: a framing is one decision, and half
+    // of one written without the rest would frame a picture nobody framed.
+    if (changes.cardFraming !== undefined) {
+      db.query(`
+        UPDATE characters
+        SET card_focus_x = $x, card_focus_y = $y, card_zoom = $zoom, updated_at = $ts
+        WHERE id = $id
+      `).run({ id, ts, ...changes.cardFraming });
     }
     // The characteristics take the same one-statement-per-column shape, written
     // out rather than looped so the SQL above stays literal top to bottom.

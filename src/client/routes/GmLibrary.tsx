@@ -64,6 +64,7 @@ import {
   useFileDropTarget,
 } from "../components/ui.tsx";
 import { CharacterCard } from "../components/CharacterCard.tsx";
+import { CardFramer, useCardFraming } from "../components/CardFramer.tsx";
 import { SheetOverlay } from "../components/SheetFrame.tsx";
 import { useConfirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toast.tsx";
@@ -151,6 +152,10 @@ function CampaignForm({
   const [name, setName] = useState(campaign?.name ?? "");
   const [busy, setBusy] = useState(false);
   const cardImage = useCardImageFit();
+  const cardFraming = useCardFraming({
+    currentUrl: campaign?.cardUrl ?? null,
+    currentFraming: campaign?.cardFraming,
+  });
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -159,6 +164,7 @@ function CampaignForm({
     setBusy(true);
     try {
       await cardImage.apply(form);
+      cardFraming.apply(form);
       const result = campaign
         ? await api.patchForm<{ campaign: Campaign }>(`/api/campaigns/${campaign.id}`, form)
         : await api.postForm<{ campaign: Campaign }>("/api/campaigns", form);
@@ -170,27 +176,54 @@ function CampaignForm({
     }
   };
 
+  // Two columns, as the character dialog has: the campaign on the left, its
+  // card on the right. On a narrow screen they stack.
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Field
-        label="Campaign name"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        required
-        hint="Campaign names are unique to you."
-      />
-      <FileDrop
-        label="Card image (optional)"
-        name="card"
-        accept="image/png,image/jpeg,image/gif,image/webp"
-        onFile={cardImage.take}
-      />
-      {campaign?.cardUrl ? (
-        <label className={`flex items-center gap-2 text-sm ${TEXT_MUTED}`}>
-          <input type="checkbox" name="removeCard" value="true" />
-          Remove the current card image
-        </label>
-      ) : null}
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+        <div className="space-y-4">
+          <Field
+            label="Campaign name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+            hint="Campaign names are unique to you."
+          />
+          <FileDrop
+            label="Card image (optional)"
+            name="card"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            onFile={(file) => {
+              cardImage.take(file);
+              cardFraming.take(file);
+            }}
+          />
+          {campaign?.cardUrl ? (
+            <label className={`flex items-center gap-2 text-sm ${TEXT_MUTED}`}>
+              <input
+                type="checkbox"
+                name="removeCard"
+                value="true"
+                onChange={(event) => cardFraming.setRemoving(event.currentTarget.checked)}
+              />
+              Remove the current card image
+            </label>
+          ) : null}
+        </div>
+
+        <div>
+          {cardFraming.previewUrl ? (
+            <CardFramer
+              src={cardFraming.previewUrl}
+              kind="campaign"
+              framing={cardFraming.framing}
+              onChange={cardFraming.setFraming}
+            />
+          ) : (
+            <p className={`text-sm ${TEXT_MUTED}`}>Choose a card image to frame it here.</p>
+          )}
+        </div>
+      </div>
       <Button variant="primary" type="submit" disabled={busy} className="w-full">
         {busy ? "Saving…" : campaign ? "Save changes" : "Create campaign"}
       </Button>
@@ -285,6 +318,25 @@ function CharacterForm({
   /** The card picture, sized as it was chosen. See `useCardImageFit`. */
   const cardImage = useCardImageFit();
 
+  const [kind, setKind] = useState<CharacterKind>(character?.kind ?? "npc");
+  // The portrait inside a newly chosen character file, which becomes the card
+  // when the character has no picture of its own. An object URL, revoked when
+  // replaced or when the dialog closes.
+  const [portraitUrl, setPortraitUrl] = useState<string | null>(null);
+  useEffect(() => () => {
+    if (portraitUrl) URL.revokeObjectURL(portraitUrl);
+  }, [portraitUrl]);
+  const cardFraming = useCardFraming({
+    currentUrl: character?.cardUrl ?? null,
+    currentFraming: character?.cardFraming,
+    fallbackUrl: portraitUrl,
+  });
+
+  const takeCard = (file: File) => {
+    cardImage.take(file);
+    cardFraming.take(file);
+  };
+
   /**
    * Fills the characteristics in from the character file.
    *
@@ -305,6 +357,7 @@ function CharacterForm({
     try {
       const parts = await splitCharacterFile(file);
       split.current = { source: file, parts };
+      setPortraitUrl(parts.portrait ? URL.createObjectURL(parts.portrait) : null);
       // What the character calls itself, over what its file is called. The
       // filename is only ever a guess at this, and a character renamed since it
       // was last exported — or exported as `Redshift (v3 final).hdc` — is filed
@@ -349,6 +402,9 @@ function CharacterForm({
       // And the picture chosen as a picture, which is sized the same way and for
       // the same reasons — only it needs no taking apart first.
       await cardImage.apply(form);
+      // The framing of the picture the framer was showing, which is the picture
+      // the character is about to have.
+      cardFraming.apply(form);
       const result = character
         ? await api.patchForm<{ character: Character }>(`/api/characters/${character.id}`, form)
         : await api.postForm<{ character: Character }>("/api/characters", form);
@@ -360,116 +416,152 @@ function CharacterForm({
     }
   };
 
-  // The sheet leads: uploading it is usually the point of the dialog, and the
-  // fields below it are the filing — what this character is, where it belongs, what it
-  // looks like — in the order someone answers them.
+  // Two columns, so the dialog is wide rather than tall and fits on the screen
+  // without scrolling. The left is the character: the sheet leads, since
+  // uploading it is usually the point of the dialog, and the fields below it
+  // are the filing — what this character is, where it belongs, its numbers — in
+  // the order someone answers them. The right is the card: its picture and how
+  // that picture sits in the frame. On a narrow screen they stack, character
+  // first.
   return (
     <form onSubmit={submit} className="space-y-4">
-      <FileDrop
-        label={`Character file ${
-          character?.sheetUrl
-            ? "(leave empty to keep the current one)"
-            : "(optional, .hdc from HERO Designer)"
-        }`}
-        name="sheet"
-        accept=".hdc"
-        hint="The character sheet is drawn from this file every time it is opened, so re-exporting a character and uploading them again is all it takes to keep their sheet current. The picture inside the file becomes the character's card, and is taken out of the file rather than stored twice."
-        onFile={(file) => {
-          // The filename now, so the field is filled the moment a file is
-          // chosen; the name inside the file a moment later, once it is read.
-          suggestName(characterNameFor(file));
-          void readStatsFrom(file);
-        }}
-      />
+      <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+        <div className="space-y-4">
+          <FileDrop
+            label={`Character file ${
+              character?.sheetUrl
+                ? "(leave empty to keep the current one)"
+                : "(optional, .hdc from HERO Designer)"
+            }`}
+            name="sheet"
+            accept=".hdc"
+            hint="The character sheet is drawn from this file every time it is opened, so re-exporting a character and uploading them again is all it takes to keep their sheet current. The picture inside the file becomes the character's card, and is taken out of the file rather than stored twice."
+            onFile={(file) => {
+              // The filename now, so the field is filled the moment a file is
+              // chosen; the name inside the file a moment later, once it is read.
+              suggestName(characterNameFor(file));
+              void readStatsFrom(file);
+            }}
+          />
 
-      <Field
-        label="Name"
-        name="name"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        required
-      />
+          <Field
+            label="Name"
+            name="name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+          />
 
-      <label className="block">
-        <span className={FIELD_CAPTION}>Type</span>
-        {/* A new character is an NPC until it is said otherwise. A campaign has a
-            handful of player characters, filed once at the start, and then a
-            monster every session for the rest of its life — so the default that
-            costs the fewest presses is the one the game master reaches for most,
-            and it is the safer way round besides: an NPC mistaken for a PC is a
-            character a player can claim. Editing keeps whatever the character
-            already is. */}
-        <select name="kind" defaultValue={character?.kind ?? "npc"} className="select w-full">
-          <option value="pc">Player character</option>
-          <option value="npc">Non-player character</option>
-        </select>
-      </label>
+          {/* Side by side: two short choices, and the column is wide enough. */}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className={FIELD_CAPTION}>Type</span>
+              {/* A new character is an NPC until it is said otherwise. A campaign has a
+                  handful of player characters, filed once at the start, and then a
+                  monster every session for the rest of its life — so the default that
+                  costs the fewest presses is the one the game master reaches for most,
+                  and it is the safer way round besides: an NPC mistaken for a PC is a
+                  character a player can claim. Editing keeps whatever the character
+                  already is. */}
+              <select
+                name="kind"
+                defaultValue={character?.kind ?? "npc"}
+                onChange={(event) => setKind(event.currentTarget.value as CharacterKind)}
+                className="select w-full"
+              >
+                <option value="pc">Player character</option>
+                <option value="npc">Non-player character</option>
+              </select>
+            </label>
 
-      <label className="block">
-        <span className={FIELD_CAPTION}>Campaign</span>
-        <select
-          name="campaignId"
-          defaultValue={character?.campaignId ?? defaultCampaignId}
-          required
-          className="select w-full"
-        >
-          {campaigns.map((campaign) => (
-            <option key={campaign.id} value={campaign.id}>
-              {campaign.name}
-            </option>
-          ))}
-        </select>
-      </label>
+            <label className="block">
+              <span className={FIELD_CAPTION}>Campaign</span>
+              <select
+                name="campaignId"
+                defaultValue={character?.campaignId ?? defaultCampaignId}
+                required
+                className="select w-full"
+              >
+                {campaigns.map((campaign) => (
+                  <option key={campaign.id} value={campaign.id}>
+                    {campaign.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-      {/*
-        The HERO characteristics in a block rather than in stacked rows: they are
-        short numbers and reading them across is how a character sheet prints
-        them. Four to a row puts the looked-up ones on the first line — SPD, DEX,
-        INIT and CON — and REC with the three spent in a fight on the second. A
-        character nobody has filled in yet is all zeros, which is a legitimate
-        thing to save.
-      */}
-      <fieldset>
-        <legend className={FIELD_CAPTION}>Characteristics</legend>
-        <div className="grid grid-cols-4 gap-3">
-          {HERO_STAT_FIELDS.map((field) => (
-            <Field
-              key={field}
-              label={<StatLabel field={field} />}
-              title={HERO_STAT_HINTS[field]}
-              name={field}
-              type="number"
-              inputMode="numeric"
-              min={HERO_STAT_RANGES[field]?.min}
-              max={HERO_STAT_RANGES[field]?.max}
-              value={String(stats[field])}
-              onChange={(event) =>
-                setStats((current) => ({ ...current, [field]: Number(event.target.value) }))
-              }
-            />
-          ))}
+          {/*
+            The HERO characteristics in a block rather than in stacked rows: they are
+            short numbers and reading them across is how a character sheet prints
+            them. Four to a row puts the looked-up ones on the first line — SPD, DEX,
+            INIT and CON — and REC with the three spent in a fight on the second. A
+            character nobody has filled in yet is all zeros, which is a legitimate
+            thing to save.
+          */}
+          <fieldset>
+            <legend className={FIELD_CAPTION}>Characteristics</legend>
+            <div className="grid grid-cols-4 gap-3">
+              {HERO_STAT_FIELDS.map((field) => (
+                <Field
+                  key={field}
+                  label={<StatLabel field={field} />}
+                  title={HERO_STAT_HINTS[field]}
+                  name={field}
+                  type="number"
+                  inputMode="numeric"
+                  min={HERO_STAT_RANGES[field]?.min}
+                  max={HERO_STAT_RANGES[field]?.max}
+                  value={String(stats[field])}
+                  onChange={(event) =>
+                    setStats((current) => ({ ...current, [field]: Number(event.target.value) }))
+                  }
+                />
+              ))}
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
 
-      <FileDrop
-        label="Card image (optional)"
-        name="card"
-        accept="image/png,image/jpeg,image/gif,image/webp"
-        onFile={cardImage.take}
-      />
+        <div className="space-y-4">
+          <FileDrop
+            label="Card image (optional)"
+            name="card"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            onFile={takeCard}
+          />
 
-      {/*
-        Offered only when there is one to remove, as the campaign form does it.
-        A picture uploaded in the same submission wins over the box being ticked,
-        and so does the box over a portrait found in a new sheet — the server
-        settles both, in that order.
-      */}
-      {character?.cardUrl ? (
-        <label className={`flex items-center gap-2 text-sm ${TEXT_MUTED}`}>
-          <input type="checkbox" name="removeCard" value="true" />
-          Remove the current card image
-        </label>
-      ) : null}
+          {/*
+            Offered only when there is one to remove, as the campaign form does it.
+            A picture uploaded in the same submission wins over the box being ticked,
+            and so does the box over a portrait found in a new sheet — the server
+            settles both, in that order.
+          */}
+          {character?.cardUrl ? (
+            <label className={`flex items-center gap-2 text-sm ${TEXT_MUTED}`}>
+              <input
+                type="checkbox"
+                name="removeCard"
+                value="true"
+                onChange={(event) => cardFraming.setRemoving(event.currentTarget.checked)}
+              />
+              Remove the current card image
+            </label>
+          ) : null}
+
+          {cardFraming.previewUrl ? (
+            <CardFramer
+              src={cardFraming.previewUrl}
+              kind={kind}
+              framing={cardFraming.framing}
+              onChange={cardFraming.setFraming}
+            />
+          ) : (
+            <p className={`text-sm ${TEXT_MUTED}`}>
+              Choose a card image, or a character file with a portrait in it, to frame it here.
+            </p>
+          )}
+        </div>
+      </div>
 
       <Button variant="primary" type="submit" disabled={busy} className="w-full">
         {busy ? "Saving…" : character ? "Save changes" : "Add character"}
@@ -734,7 +826,12 @@ function CampaignCard({
       }
     >
       <CardWell inviting={fileOver}>
-        <CardPicture src={campaign.cardUrl} icon={faScroll} draggable={false} />
+        <CardPicture
+          src={campaign.cardUrl}
+          icon={faScroll}
+          draggable={false}
+          framing={campaign.cardFraming}
+        />
       </CardWell>
 
       {/* Over the picture, under the name, exactly as on a character card — the
@@ -1410,6 +1507,7 @@ export function GmLibrary({ email, onSignOut }: { email: string; onSignOut: () =
         <Modal
           title={campaignDialog.editing ? "Edit campaign" : "New campaign"}
           onClose={() => setCampaignDialog({ open: false, editing: null })}
+          form
         >
           <CampaignForm
             campaign={campaignDialog.editing}
@@ -1426,6 +1524,7 @@ export function GmLibrary({ email, onSignOut }: { email: string; onSignOut: () =
         <Modal
           title={characterDialog.editing ? "Edit character" : "Add character"}
           onClose={() => setCharacterDialog({ open: false, editing: null })}
+          form
           dismissable
         >
           <CharacterForm

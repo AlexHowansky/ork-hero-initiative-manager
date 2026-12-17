@@ -7,7 +7,7 @@
  */
 
 import { z } from "zod";
-import { CARD_IMAGE_PX } from "./cards.ts";
+import { CARD_IMAGE_PX, CARD_ZOOM, type CardFraming } from "./cards.ts";
 import { limits } from "./config.ts";
 import { errors } from "./errors.ts";
 import {
@@ -97,6 +97,17 @@ export const schemas = {
   }),
 
   heroStat: heroStatSchemas(),
+
+  /**
+   * How a character's picture sits in its card, as the edit dialog's framer
+   * sends it: three form fields, each a string on the way in. Bounds from
+   * `lib/cards.ts`, which the framer's own controls are drawn from.
+   */
+  cardFraming: z.object({
+    x: z.coerce.number().finite().min(0).max(100),
+    y: z.coerce.number().finite().min(0).max(100),
+    zoom: z.coerce.number().finite().min(CARD_ZOOM.min).max(CARD_ZOOM.max),
+  }),
 
   /**
    * What a stage slot has left. Every field is optional: a screen that edits one
@@ -220,4 +231,20 @@ export async function parseJsonBody<T>(request: Request, schema: z.ZodType<T>): 
     throw errors.badRequest("We couldn't read that request. Please try again.");
   }
   return parse(schema, body);
+}
+
+/**
+ * How an edit dialog framed its card picture, if it sent a framing at all.
+ *
+ * All three fields or none: the framer always sends the whole of what the game
+ * master is looking at, and a form carrying one or two of them is not something
+ * a dialog produces, so it is refused rather than half-applied. Shared by the
+ * character and campaign routes, whose dialogs carry the same framer.
+ */
+export function cardFramingFromForm(form: FormData): CardFraming | undefined {
+  const fields = { x: form.get("cardFocusX"), y: form.get("cardFocusY"), zoom: form.get("cardZoom") };
+  const sent = Object.values(fields).filter((value) => value !== null).length;
+  if (sent === 0) return undefined;
+  if (sent !== 3) throw errors.badRequest("A card framing needs its focus and its zoom together.");
+  return parse(schemas.cardFraming, fields);
 }

@@ -13,7 +13,7 @@ import { registerServer } from "../src/server/ws.ts";
 import sharp from "sharp";
 import { gms } from "../src/db/queries.ts";
 import { db } from "../src/db/index.ts";
-import { CARD_IMAGE_PX } from "../src/lib/cards.ts";
+import { CARD_IMAGE_PX, DEFAULT_CARD_FRAMING } from "../src/lib/cards.ts";
 import { config, limits } from "../src/lib/config.ts";
 import { hdcBytes, hdcFile, hdeFile, hdeSource, rulesAvailable, unique } from "./helpers.ts";
 import { BUILT_IN_TEMPLATE_ID } from "../src/lib/templates.ts";
@@ -3854,5 +3854,157 @@ describe("a character without a character file", () => {
       authed(cookie, { method: "PATCH", body: form }),
     );
     expect(db.query("SELECT id FROM uploads WHERE id = ?").get(oldId)).toBeNull();
+  });
+});
+
+describe("card framing", () => {
+  const FRAMED = { x: 40, y: 25.5, zoom: 1.8 };
+
+  /** A form carrying a framing, plus whatever else the test puts in it. */
+  const framed = (framing: { x: number; y: number; zoom: number } = FRAMED) => {
+    const form = new FormData();
+    form.set("cardFocusX", String(framing.x));
+    form.set("cardFocusY", String(framing.y));
+    form.set("cardZoom", String(framing.zoom));
+    return form;
+  };
+
+  const patch = (cookie: string, path: string, form: FormData) =>
+    fetch(`${base}${path}`, authed(cookie, { method: "PATCH", body: form }));
+
+  describe("on a character", () => {
+    test("a new character starts at the default framing", async () => {
+      const { cookie } = await signIn();
+      const { campaign } = await makeTable(cookie);
+      const character = await addCardedCharacter(cookie, campaign.id, "pc", 101);
+      expect(character.cardFraming).toEqual(DEFAULT_CARD_FRAMING);
+    });
+
+    test("a framing is saved, and reaches the session screens", async () => {
+      const { cookie } = await signIn();
+      const { campaign, session } = await makeTable(cookie);
+      const character = await addCardedCharacter(cookie, campaign.id, "pc", 102);
+
+      const response = await patch(cookie, `/api/characters/${character.id}`, framed());
+      expect(response.status).toBe(200);
+      expect((await response.json()).character.cardFraming).toEqual(FRAMED);
+
+      // The library lists it, and the session snapshot carries a framing on
+      // every row it draws a picture for.
+      const listed = await (
+        await fetch(`${base}/api/characters?campaignId=${campaign.id}`, authed(cookie))
+      ).json();
+      expect(
+        listed.characters.find((row: { id: string }) => row.id === character.id).cardFraming,
+      ).toEqual(FRAMED);
+
+      const snapshot = (
+        await (await fetch(`${base}/api/sessions/${session.id}`, authed(cookie))).json()
+      ).snapshot;
+      for (const row of snapshot.characters) expect(row.cardFraming).toBeDefined();
+    });
+
+    test("a framing chosen while creating the character is kept", async () => {
+      const { cookie } = await signIn();
+      const { campaign } = await makeTable(cookie);
+      const form = framed();
+      form.set("campaignId", campaign.id);
+      form.set("kind", "npc");
+      form.set("name", unique("npc"));
+      form.set("card", cardImage(103));
+      const response = await fetch(
+        `${base}/api/characters`,
+        authed(cookie, { method: "POST", body: form }),
+      );
+      expect(response.status).toBe(201);
+      expect((await response.json()).character.cardFraming).toEqual(FRAMED);
+    });
+
+    test("out-of-range or partial framings are refused", async () => {
+      const { cookie } = await signIn();
+      const { campaign } = await makeTable(cookie);
+      const character = await addCardedCharacter(cookie, campaign.id, "pc", 104);
+      const path = `/api/characters/${character.id}`;
+
+      expect((await patch(cookie, path, framed({ ...FRAMED, x: 101 }))).status).toBe(400);
+      expect((await patch(cookie, path, framed({ ...FRAMED, y: -1 }))).status).toBe(400);
+      expect((await patch(cookie, path, framed({ ...FRAMED, zoom: 0.5 }))).status).toBe(400);
+      expect((await patch(cookie, path, framed({ ...FRAMED, zoom: 3.5 }))).status).toBe(400);
+      expect((await patch(cookie, path, framed({ ...FRAMED, x: Number.NaN }))).status).toBe(400);
+
+      const partial = framed();
+      partial.delete("cardZoom");
+      expect((await patch(cookie, path, partial)).status).toBe(400);
+    });
+
+    test("a new picture without a framing goes back to the default", async () => {
+      const { cookie } = await signIn();
+      const { campaign } = await makeTable(cookie);
+      const character = await addCardedCharacter(cookie, campaign.id, "pc", 105);
+      const path = `/api/characters/${character.id}`;
+      await patch(cookie, path, framed());
+
+      // An edit that leaves the picture alone keeps the framing.
+      const rename = new FormData();
+      rename.set("name", unique("pc"));
+      expect((await (await patch(cookie, path, rename)).json()).character.cardFraming)
+        .toEqual(FRAMED);
+
+      // A different picture with no framing, as a picture dropped on the card arrives.
+      const replace = new FormData();
+      replace.set("card", cardImage(106));
+      expect((await (await patch(cookie, path, replace)).json()).character.cardFraming)
+        .toEqual(DEFAULT_CARD_FRAMING);
+    });
+
+    test("a new picture sent with its framing keeps that framing", async () => {
+      const { cookie } = await signIn();
+      const { campaign } = await makeTable(cookie);
+      const character = await addCardedCharacter(cookie, campaign.id, "pc", 107);
+      const form = framed();
+      form.set("card", cardImage(108));
+      const response = await patch(cookie, `/api/characters/${character.id}`, form);
+      expect((await response.json()).character.cardFraming).toEqual(FRAMED);
+    });
+  });
+
+  describe("on a campaign", () => {
+    const createCampaign = async (cookie: string, form = new FormData()) => {
+      form.set("name", unique("Campaign"));
+      const response = await fetch(
+        `${base}/api/campaigns`,
+        authed(cookie, { method: "POST", body: form }),
+      );
+      expect(response.status).toBe(201);
+      return (await response.json()).campaign;
+    };
+
+    test("a new campaign starts at the default, or at the framing it was created with", async () => {
+      const { cookie } = await signIn();
+      expect((await createCampaign(cookie)).cardFraming).toEqual(DEFAULT_CARD_FRAMING);
+
+      const form = framed();
+      form.set("card", cardImage(109));
+      expect((await createCampaign(cookie, form)).cardFraming).toEqual(FRAMED);
+    });
+
+    test("a framing is saved, refused out of range, and reset by a new picture", async () => {
+      const { cookie } = await signIn();
+      const withCard = new FormData();
+      withCard.set("card", cardImage(110));
+      const campaign = await createCampaign(cookie, withCard);
+      const path = `/api/campaigns/${campaign.id}`;
+
+      const saved = await patch(cookie, path, framed());
+      expect(saved.status).toBe(200);
+      expect((await saved.json()).campaign.cardFraming).toEqual(FRAMED);
+
+      expect((await patch(cookie, path, framed({ ...FRAMED, zoom: 4 }))).status).toBe(400);
+
+      const replace = new FormData();
+      replace.set("card", cardImage(111));
+      expect((await (await patch(cookie, path, replace)).json()).campaign.cardFraming)
+        .toEqual(DEFAULT_CARD_FRAMING);
+    });
   });
 });

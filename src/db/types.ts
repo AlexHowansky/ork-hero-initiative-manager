@@ -61,6 +61,10 @@ export interface CampaignRow {
   gm_id: string;
   name: string;
   card_upload_id: string | null;
+  /** How the picture sits in the card: a 0–100 focus and a 1–3 zoom (migration 019). */
+  card_focus_x: number;
+  card_focus_y: number;
+  card_zoom: number;
   created_at: string;
   updated_at: string;
 }
@@ -73,6 +77,10 @@ export interface CharacterRow {
   /** Null for a character filed without a character file. */
   sheet_upload_id: string | null;
   card_upload_id: string | null;
+  /** How the picture sits in the card: a 0–100 focus and a 1–3 zoom (migration 018). */
+  card_focus_x: number;
+  card_focus_y: number;
+  card_zoom: number;
   /** HERO System characteristics. `endurance`, `stun` and `body` are the full totals. */
   speed: number;
   dexterity: number;

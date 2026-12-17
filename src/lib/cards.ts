@@ -22,3 +22,33 @@
  * a stop: 100 and 350 and 176 are each an even number of 2s from the bottom.
  */
 export const CARD_IMAGE_PX = { min: 100, max: 350, step: 2, default: 176 } as const;
+
+/**
+ * How a picture sits in its card: where it is anchored, and how far it is
+ * zoomed past the cover fit.
+ *
+ * `x` and `y` are percentages, 0 to 100, used as both the picture's
+ * `object-position` and the origin it is scaled about. `zoom` is that scale. A
+ * cover-fit picture scaled up about a point inside the well can never uncover
+ * it, so every value in range is a framing that fills the card — nothing has to
+ * be clamped against the picture's own shape.
+ */
+export interface CardFraming {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/**
+ * The framing a picture has until someone frames it: centred across, anchored
+ * at the top, not zoomed. Which is the rule every card followed before framing
+ * existed — top for a tall portrait, where the face is, and centre for a wide
+ * one — and the column defaults in migration 018.
+ */
+export const DEFAULT_CARD_FRAMING: CardFraming = { x: 50, y: 0, zoom: 1 };
+
+/**
+ * How far a picture may be zoomed. Agreed by the editor's slider and the schema
+ * that checks what it sends, for the reason `CARD_IMAGE_PX` is one statement.
+ */
+export const CARD_ZOOM = { min: 1, max: 3 } as const;

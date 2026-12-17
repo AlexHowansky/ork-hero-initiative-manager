@@ -11,7 +11,7 @@ import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { migrate } from "../src/db/migrate.ts";
-import { CARD_IMAGE_PX } from "../src/lib/cards.ts";
+import { CARD_IMAGE_PX, DEFAULT_CARD_FRAMING } from "../src/lib/cards.ts";
 
 const MIGRATIONS = join(import.meta.dir, "../src/db/migrations");
 
@@ -47,7 +47,7 @@ describe("one active session per campaign", () => {
     addActiveSession(target, "new", "2026-01-01T12:00:00.000Z");
 
     // Every migration after 001, which `atInitialSchema` has already applied.
-    expect(migrate(target)).toBe(16);
+    expect(migrate(target)).toBe(18);
 
     const statuses = Object.fromEntries(
       target.query<{ id: string; status: string }, []>(
@@ -515,5 +515,30 @@ describe("a character file is optional", () => {
 
     expect(() => add("ch1", "Goblin")).not.toThrow();
     expect(() => add("ch2", "GOBLIN")).toThrow(/UNIQUE constraint/i);
+  });
+});
+
+describe("card framing", () => {
+  test("existing characters and campaigns come through framed as they always were", () => {
+    const target = atInitialSchema();
+    // 001 has sheet_upload_id NOT NULL, so a character needs a sheet upload.
+    target.exec(`
+      INSERT INTO uploads VALUES
+        ('u1', 'sheet', 'sheets/u1', 'text/html', 10, 'sha', 'grognard.hdc',
+         '2026-01-01T00:00:00.000Z');
+      INSERT INTO characters (id, campaign_id, kind, name, sheet_upload_id, created_at, updated_at)
+        VALUES ('ch1', 'c1', 'pc', 'Grognard', 'u1', '2026-01-01T00:00:00.000Z',
+                '2026-01-01T00:00:00.000Z');
+    `);
+    migrate(target);
+
+    // Centred across, anchored at the top, not zoomed: the old `object-top`.
+    const expected = { ...DEFAULT_CARD_FRAMING };
+    const framing = (table: string, id: string) =>
+      target.query<{ x: number; y: number; zoom: number }, [string]>(
+        `SELECT card_focus_x AS x, card_focus_y AS y, card_zoom AS zoom FROM ${table} WHERE id = ?`,
+      ).get(id);
+    expect(framing("characters", "ch1")).toEqual(expected);
+    expect(framing("campaigns", "c1")).toEqual(expected);
   });
 });

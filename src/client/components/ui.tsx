@@ -1,7 +1,7 @@
 /** Small shared primitives, so the pages stay about behaviour rather than classes. */
 
 import { useEffect, useRef, useState } from "react";
-import type { CharacterKind } from "../types.ts";
+import type { CardFraming, CharacterKind } from "../types.ts";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import {
@@ -15,6 +15,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 import type {
   ButtonHTMLAttributes,
+  CSSProperties,
   DragEvent,
   HTMLAttributes,
   InputHTMLAttributes,
@@ -570,12 +571,19 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  form = false,
   dismissable = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /**
+   * A two-column form: wider than the default so its columns sit side by side
+   * rather than stacking into something that has to scroll, but not the full
+   * width `wide` gives a sheet.
+   */
+  form?: boolean;
   /** Whether a click on the dimmed backdrop closes it, abandoning the form. */
   dismissable?: boolean;
 }) {
@@ -604,7 +612,7 @@ export function Modal({
     >
       <div
         className={`modal-box flex max-h-[90vh] flex-col overflow-hidden p-0 ${
-          wide ? "max-w-5xl wide:max-w-7xl" : "max-w-lg"
+          wide ? "max-w-5xl wide:max-w-7xl" : form ? "max-w-4xl" : "max-w-lg"
         }`}
       >
         <header className={`flex items-center justify-between border-b px-5 py-3 ${HAIRLINE}`}>
@@ -1014,10 +1022,29 @@ export function CardWell({
  * zoom gently on hover; `HoverCard`'s tilt is the movement now, and two scales at
  * once read as fidgeting rather than as one gesture.
  */
+/**
+ * The style that puts a picture where its framing says, inside a square that
+ * clips it.
+ *
+ * The framing's point is both the cover fit's `object-position` and the origin
+ * it is scaled about. Scaling up about a point inside the box can never uncover
+ * it, so whatever the framing, the square stays full. No transform at all at
+ * zoom 1, so an unzoomed picture is drawn exactly as a plain one is.
+ */
+export function framingStyle(framing: CardFraming): CSSProperties {
+  const at = `${framing.x}% ${framing.y}%`;
+  return {
+    objectPosition: at,
+    transformOrigin: at,
+    transform: framing.zoom === 1 ? undefined : `scale(${framing.zoom})`,
+  };
+}
+
 export function CardPicture({
   src,
   icon,
   draggable,
+  framing,
 }: {
   src: string | null;
   /** Drawn in the picture's place when there is none: a shield, a dragon, a scroll. */
@@ -1028,6 +1055,12 @@ export function CardPicture({
    * instead of the card's own.
    */
   draggable?: boolean;
+  /**
+   * How the game master framed the picture. Without one the picture takes the
+   * default anchoring below, which is also what an unframed picture's framing
+   * comes to.
+   */
+  framing?: CardFraming;
 }) {
   if (!src) {
     return (
@@ -1041,13 +1074,15 @@ export function CardPicture({
     // fit overruns the square on one axis only: a tall portrait on the vertical,
     // where the top is what should show (that is where the face is), and a wide
     // picture on the horizontal, where the position's 50% keeps it centred. A
-    // square picture overruns on neither, so it is shown whole as before.
+    // square picture overruns on neither, so it is shown whole as before. A
+    // framing, when there is one, overrides it inline.
     <img
       src={src}
       alt=""
       draggable={draggable}
       loading="lazy"
       className="h-full w-full object-cover object-top"
+      style={framing ? framingStyle(framing) : undefined}
     />
   );
 }
@@ -1068,15 +1103,24 @@ export function CardPicture({
 export function CharacterThumb({
   kind,
   cardUrl,
+  framing,
   fill = false,
 }: {
   kind: "pc" | "npc";
   cardUrl: string | null;
+  /** The card's framing, so the thumb shows the part of the picture the card does. */
+  framing?: CardFraming;
   fill?: boolean;
 }) {
   const picture = cardUrl ? (
     // Anchored as the card's picture is, and for the same reason (`CardPicture`).
-    <img src={cardUrl} alt="" className="h-full w-full object-cover object-top" loading="lazy" />
+    <img
+      src={cardUrl}
+      alt=""
+      className="h-full w-full object-cover object-top"
+      style={framing ? framingStyle(framing) : undefined}
+      loading="lazy"
+    />
   ) : (
     <span className="flex h-full w-full items-center justify-center opacity-40" aria-hidden="true">
       <Icon icon={kind === "pc" ? faShieldHalved : faDragon} className="h-5 w-5" />

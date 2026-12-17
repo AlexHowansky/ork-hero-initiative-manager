@@ -713,6 +713,7 @@ export function GmSessionConsole({ onSignOut }: { onSignOut: () => void }) {
                       <CharacterThumb
                         kind={character.kind}
                         cardUrl={character.cardUrl}
+                        framing={character.cardFraming}
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm">{character.name}</span>

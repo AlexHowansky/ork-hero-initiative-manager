@@ -10,11 +10,12 @@
 
 import type { BunRequest } from "bun";
 import { handler, json, noContent, type RequestContext } from "../http.ts";
-import { parse, schemas } from "../../lib/validate.ts";
+import { cardFramingFromForm, parse, schemas } from "../../lib/validate.ts";
 import { errors } from "../../lib/errors.ts";
 import { requireGm } from "../middleware/auth.ts";
 import { campaigns, characters } from "../../db/queries.ts";
 import { HERO_STAT_FIELDS, type HeroStatField } from "../../lib/hero.ts";
+import { DEFAULT_CARD_FRAMING } from "../../lib/cards.ts";
 import {
   collectOrphanedUploads,
   fileField,
@@ -185,6 +186,12 @@ export const characterRoutes = {
         cardUploadId: card?.id ?? null,
         stats,
       });
+      // A framing chosen in the dialog for the picture it was filed with. Written
+      // after the row, which starts at the column defaults like any other.
+      const framing = card ? cardFramingFromForm(form) : undefined;
+      const framed = framing
+        ? characters.update(character.id, { cardFraming: framing })!
+        : character;
       logger.info("character created", {
         characterId: character.id,
         kind: character.kind,
@@ -192,7 +199,7 @@ export const characterRoutes = {
         statsFromSheet: Object.keys(stats).length - Object.keys(typed).length,
       });
 
-      return json({ character: presentCharacter(character) }, { status: 201 });
+      return json({ character: presentCharacter(framed) }, { status: 201 });
     }),
   },
 
@@ -305,6 +312,19 @@ export const characterRoutes = {
         } else if (sheet && (portraitWins || !character.card_upload_id)) {
           const portrait = await portraitOrNone(sheet, portraitFile, logger);
           if (portrait) changes.cardUploadId = portrait.id;
+        }
+
+        // The framing the dialog sent, which is for whatever picture it was
+        // showing — the new one, if one was chosen. Without one, a different
+        // picture goes back to the default framing: where one picture's face sat
+        // says nothing about where the next one's does.
+        const framing = cardFramingFromForm(form);
+        if (framing) {
+          changes.cardFraming = framing;
+        } else if (
+          changes.cardUploadId !== undefined && changes.cardUploadId !== character.card_upload_id
+        ) {
+          changes.cardFraming = DEFAULT_CARD_FRAMING;
         }
 
         const updated = characters.update(character.id, changes);

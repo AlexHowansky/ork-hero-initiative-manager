@@ -212,7 +212,12 @@ function Row({
           and the height the picture sets is the corner the turn ribbon above
           needs. The card art is worth the pixels on that screen anyway — it is
           the one place a player sees everybody at the table. */}
-      <CharacterThumb fill kind={character.kind} cardUrl={character.cardUrl} />
+      <CharacterThumb
+        fill
+        kind={character.kind}
+        cardUrl={character.cardUrl}
+        framing={character.cardFraming}
+      />
 
       {/* Everything there is to read about this character, in three lines: who
           they are, what they are, and what they have left. Two lines on a

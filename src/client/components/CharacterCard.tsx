@@ -168,6 +168,7 @@ export function CharacterCard({
       <CardWell foil={character.kind === "pc"} inviting={inviting}>
         <CardPicture
           src={character.cardUrl}
+          framing={character.cardFraming}
           icon={character.kind === "pc" ? faShieldHalved : faDragon}
           draggable={false}
         />
